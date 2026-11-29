@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Quaderno">
+<meta name="theme-color" content="#f6f1e7">
+<meta name="robots" content="noindex">
+<title>Quaderno</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="side-head">
+      <h1>Quaderno</h1>
+      <nav class="tabs">
+        <button data-view="notes" class="active">Note</button>
+        <button data-view="calendar">Calendario</button>
+      </nav>
+    </div>
+
+    <div id="notesSide" class="side-body">
+      <input type="search" id="search" placeholder="Cerca nelle note" autocomplete="off">
+      <button id="newNote" class="primary wide">＋ Nuova nota</button>
+      <ul id="noteList" class="list"></ul>
+    </div>
+
+    <div id="calSide" class="side-body" hidden>
+      <h2 class="side-title">Prossimi impegni</h2>
+      <ul id="upcoming" class="list"></ul>
+    </div>
+
+    <div class="side-foot">
+      <span id="status">Salvato sull'iPad</span>
+      <div class="foot-btns">
+        <button id="backupBtn" title="Salva una copia di tutte le note">Backup</button>
+        <button id="restoreBtn" title="Ripristina da un backup">Ripristina</button>
+      </div>
+      <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+    </div>
+  </aside>
+
+  <main>
+    <!-- EDITOR -->
+    <section id="editorView">
+      <div class="toolbar">
+        <button class="icon" id="toggleSide" title="Mostra/nascondi elenco">☰</button>
+        <input id="noteTitle" placeholder="Titolo" autocomplete="off">
+        <div class="tools">
+          <div class="seg" id="toolSeg">
+            <button data-tool="text" title="Testo (tastiera o Scribble)">Aa</button>
+            <button data-tool="pen" title="Penna">✒︎</button>
+            <button data-tool="highlighter" title="Evidenziatore">▮</button>
+            <button data-tool="eraser" title="Gomma">⌫</button>
+          </div>
+          <div class="colors" id="colors"></div>
+          <div class="seg" id="sizeSeg">
+            <button data-size="1.4" title="Sottile"><i style="--s:3px"></i></button>
+            <button data-size="2.5" title="Medio"><i style="--s:6px"></i></button>
+            <button data-size="4.5" title="Spesso"><i style="--s:10px"></i></button>
+          </div>
+          <button class="icon" id="undoBtn" title="Annulla">↶</button>
+          <button class="icon" id="redoBtn" title="Ripeti">↷</button>
+          <button class="icon" id="fingerBtn" title="Disegna anche con il dito">☝︎</button>
+          <select id="paperSel" title="Tipo di foglio">
+            <option value="lines">Righe</option>
+            <option value="grid">Quadretti</option>
+            <option value="dots">Puntini</option>
+            <option value="blank">Bianco</option>
+          </select>
+          <button class="icon danger" id="deleteNote" title="Elimina nota">🗑</button>
+        </div>
+      </div>
+      <div id="noteDate" class="note-date"></div>
+      <div id="scroller">
+        <canvas id="ink"></canvas>
+        <div id="paper" class="lines">
+          <textarea id="noteText" rows="1" placeholder="Scrivi qui con la tastiera, oppure scegli la penna ✒︎ e scrivi a mano…"></textarea>
+        </div>
+      </div>
+      <div id="empty" hidden>
+        <p>Nessuna nota ancora.</p>
+        <button class="primary" id="emptyNew">＋ Crea la prima nota</button>
+      </div>
+    </section>
+
+    <!-- CALENDARIO -->
+    <section id="calendarView" hidden>
+      <div class="toolbar">
+        <button class="icon" id="toggleSide2" title="Mostra/nascondi elenco">☰</button>
+        <button class="icon" id="prevMonth" title="Mese precedente">‹</button>
+        <h2 id="calTitle"></h2>
+        <button class="icon" id="nextMonth" title="Mese successivo">›</button>
+        <button id="todayBtn">Oggi</button>
+      </div>
+      <div class="cal-wrap">
+        <div class="cal-main">
+          <div class="weekdays"><span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span></div>
+          <div id="calGrid"></div>
+        </div>
+        <div class="day-panel">
+          <h3 id="dayTitle"></h3>
+          <ul id="dayEvents" class="list"></ul>
+          <form id="eventForm">
+            <input id="evTitle" placeholder="Nuovo impegno" required autocomplete="off">
+            <div class="row">
+              <input id="evTime" type="time" title="Ora (lascia vuoto per tutto il giorno)">
+              <div class="colors" id="evColors"></div>
+            </div>
+            <textarea id="evNotes" rows="2" placeholder="Dettagli (facoltativo)"></textarea>
+            <div class="row">
+              <button type="submit" class="primary" id="evSubmit">Aggiungi</button>
+              <button type="button" id="evCancel" hidden>Annulla</button>
+            </div>
+          </form>
+          <h4>Note di questo giorno</h4>
+          <ul id="dayNotes" class="list"></ul>
+          <button id="dayNewNote" class="wide">＋ Nuova nota per questo giorno</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
