@@ -27,6 +27,7 @@ gancim.com/
 ├── images/                 # Icons
 ├── bentobii/, sesh/, japananas/, webcam/   # Project pages, not linked from the homepage
 ├── guardaroba/             # Family wardrobe app: closet goals, laundry loads, outfits from the weather (localStorage only)
+├── quaderno/               # iPad notes app (PWA): typed + Apple Pencil notes and a calendar, stored on the device (IndexedDB)
 ├── sitemap.xml, robots.txt
 └── README.md
 ```
