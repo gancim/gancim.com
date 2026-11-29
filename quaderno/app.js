@@ -64,11 +64,12 @@ const state = {
 
 /* ================= Salvataggio ================= */
 let saveTimer = null;
-function setStatus(t) { $('#status').textContent = t; }
+const ic = (name, cls = 'i') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
+function setStatus(t, kind = '') { $('#statusText').textContent = t; $('#status').className = kind; }
 function markDirty() {
   const n = state.current; if (!n) return;
   n.updated = Date.now(); n._dirty = true;
-  setStatus('Salvataggio…');
+  setStatus('Salvataggio…', 'saving');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 600);
 }
@@ -79,7 +80,7 @@ async function flushSave() {
   if (!n || !n._dirty) return;
   n._dirty = false;
   try { await DB.put('notes', serialize(n)); setStatus("Salvato sull'iPad"); }
-  catch (e) { n._dirty = true; setStatus('⚠️ Errore nel salvataggio'); console.error(e); }
+  catch (e) { n._dirty = true; setStatus('Errore nel salvataggio', 'error'); console.error(e); }
   renderNoteList();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
@@ -96,7 +97,7 @@ function renderNoteList() {
   $('#noteList').innerHTML = list.map(n => `
     <li data-id="${n.id}" class="${state.current && state.current.id === n.id ? 'active' : ''}">
       <div class="t">${esc(noteTitle(n))}</div>
-      <div class="m">${fmtStamp(n.updated)}${n.strokes.length ? ' · ✒︎ a mano' : ''}${n.date ? ' · 📅 ' + esc(parseDay(n.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })) : ''}</div>
+      <div class="m"><span>${fmtStamp(n.updated)}</span>${n.strokes.length ? ic('pen') : ''}${n.date ? ic('calendar') + '<span>' + esc(parseDay(n.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })) + '</span>' : ''}</div>
       ${n.text.trim() ? `<div class="p">${esc(n.text.trim().slice(0, 90))}</div>` : ''}
     </li>`).join('') || `<li class="none">${q ? 'Nessun risultato' : 'Nessuna nota'}</li>`;
 }
@@ -142,7 +143,7 @@ let undoStack = [], redoStack = [];
 
 function showEmpty() {
   $('#empty').hidden = false;
-  titleIn.value = ''; ta.value = ''; $('#noteDate').textContent = '';
+  titleIn.value = ''; ta.value = ''; $('#noteDate').innerHTML = '';
   redraw();
 }
 
@@ -150,13 +151,13 @@ function openNote(n) {
   if (!n) return showEmpty();
   if (state.current && state.current !== n) flushSave();
   state.current = n;
-  undoStack = []; redoStack = [];
+  undoStack = []; redoStack = []; updateUndoBtns();
   $('#empty').hidden = true;
   titleIn.value = n.title;
   ta.value = n.text;
   $('#paperSel').value = n.paper || 'lines';
   paper.className = n.paper || 'lines';
-  $('#noteDate').textContent = n.date ? '📅 ' + fmtDay(n.date) : '';
+  $('#noteDate').innerHTML = n.date ? ic('calendar') + esc(fmtDay(n.date)) : '';
   prefs.lastNote = n.id; savePrefs();
   autoGrow();
   scroller.scrollTop = 0;
@@ -194,7 +195,9 @@ function setTool(t) {
 function renderColors() {
   const t = prefs.tool;
   const box = $('#colors');
-  if (t === 'text' || t === 'eraser') { box.innerHTML = ''; $('#sizeSeg').style.display = 'none'; return; }
+  const bare = t === 'text' || t === 'eraser';
+  $('#palette').classList.toggle('compact', bare);
+  if (bare) { box.innerHTML = ''; $('#sizeSeg').style.display = 'none'; return; }
   $('#sizeSeg').style.display = '';
   const list = t === 'highlighter' ? HL_COLORS : PEN_COLORS;
   const cur = t === 'highlighter' ? prefs.hlColor : prefs.penColor;
@@ -318,6 +321,7 @@ canvas.addEventListener('touchmove', blockStylusScroll, { passive: false });
 canvas.addEventListener('pointerdown', e => {
   if (!canDraw(e) || activePointer !== null) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (!canvas.width || !canvas.height) { resizeCanvas(); if (!canvas.width || !canvas.height) return; }
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   activePointer = e.pointerId;
@@ -409,16 +413,17 @@ function eraseAt(a, b) {
 }
 
 /* ---------- Annulla / Ripeti ---------- */
-function pushUndo(strokes) { undoStack.push(strokes); if (undoStack.length > 200) undoStack.shift(); redoStack = []; }
+function updateUndoBtns() { $('#undoBtn').disabled = !undoStack.length; $('#redoBtn').disabled = !redoStack.length; }
+function pushUndo(strokes) { undoStack.push(strokes); if (undoStack.length > 200) undoStack.shift(); redoStack = []; updateUndoBtns(); }
 function undo() {
   if (!state.current || !undoStack.length) return;
   redoStack.push(state.current.strokes); state.current.strokes = undoStack.pop();
-  markDirty(); redraw();
+  markDirty(); redraw(); updateUndoBtns();
 }
 function redo() {
   if (!state.current || !redoStack.length) return;
   undoStack.push(state.current.strokes); state.current.strokes = redoStack.pop();
-  markDirty(); redraw();
+  markDirty(); redraw(); updateUndoBtns();
 }
 $('#undoBtn').onclick = undo;
 $('#redoBtn').onclick = redo;
@@ -461,9 +466,9 @@ function renderCalendar() {
     const k = dayKey(d), evs = eventsOn(k), nn = notesOn(k).length;
     html += `<button class="day ${d.getMonth() !== m.getMonth() ? 'out' : ''} ${k === today ? 'today' : ''} ${k === state.selDay ? 'sel' : ''}" data-day="${k}">
       <span class="num">${d.getDate()}</span>
-      ${evs.slice(0, 3).map(e => `<span class="chip" style="--c:${e.color}">${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}</span>`).join('')}
+      ${evs.slice(0, 3).map(e => `<span class="chip" style="--c:${e.color}"><span>${e.time ? esc(e.time) + ' ' : ''}${esc(e.title)}</span></span>`).join('')}
       ${evs.length > 3 ? `<span class="more">+${evs.length - 3} altri</span>` : ''}
-      ${nn ? '<span class="notedot">📝</span>' : ''}
+      ${nn ? '<span class="notedot">' + ic('note') + '</span>' : ''}
     </button>`;
   }
   $('#calGrid').innerHTML = html;
@@ -501,9 +506,9 @@ function renderDay() {
   const evs = eventsOn(k);
   $('#dayEvents').innerHTML = evs.map(e => `
     <li class="ev" style="--c:${e.color}" data-id="${e.id}">
-      <span class="time">${e.time ? esc(e.time) : 'Tutto il giorno'}</span>
-      <div class="body"><div class="t">${esc(e.title)}</div>${e.notes ? `<div class="d">${esc(e.notes)}</div>` : ''}</div>
-      <button class="x" data-del="${e.id}" title="Elimina">✕</button>
+      <span class="bar"></span>
+      <div class="body"><div class="time">${e.time ? esc(e.time) : 'Tutto il giorno'}</div><div class="t">${esc(e.title)}</div>${e.notes ? `<div class="d">${esc(e.notes)}</div>` : ''}</div>
+      <button class="x" data-del="${e.id}" title="Elimina">${ic('x')}</button>
     </li>`).join('') || '<li class="none">Nessun impegno</li>';
   const ns = notesOn(k);
   $('#dayNotes').innerHTML = ns.map(n => `<li data-id="${n.id}"><div class="t">${esc(noteTitle(n))}</div><div class="m">${fmtStamp(n.updated)}</div></li>`).join('') || '<li class="none">Nessuna nota</li>';
@@ -558,6 +563,7 @@ function renderUpcoming() {
     .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).slice(0, 25);
   $('#upcoming').innerHTML = list.map(e => `
     <li class="ev up" style="--c:${e.color}" data-day="${e.date}">
+      <span class="bar"></span>
       <div class="body"><div class="when">${e.date === today ? 'Oggi' : esc(fmtDay(e.date))}${e.time ? ' · ' + esc(e.time) : ''}</div><div class="t">${esc(e.title)}</div></div>
     </li>`).join('') || '<li class="none">Nessun impegno in arrivo</li>';
 }
