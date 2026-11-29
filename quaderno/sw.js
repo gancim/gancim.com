@@ -1,6 +1,6 @@
 // Service worker: permette all'app di funzionare anche senza internet.
 // Cambia VERSION quando aggiorni i file, così l'iPad scarica la nuova versione.
-const VERSION = 'quaderno-v1';
+const VERSION = 'quaderno-v2';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
