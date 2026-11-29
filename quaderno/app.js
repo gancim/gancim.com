@@ -47,12 +47,13 @@ const DB = (() => {
 
 /* ================= Stato ================= */
 const prefs = Object.assign({
-  tool: 'pen', penColor: '#2b2620', hlColor: '#ffe14d', size: 2.5, finger: false, lastNote: null, view: 'notes'
+  tool: 'pen', penColor: '#2b2620', hlColor: '#ffe14d', stickyColor: '#ffe873', size: 2.5, finger: false, lastNote: null, view: 'notes'
 }, JSON.parse(localStorage.getItem('quaderno-prefs') || '{}'));
 const savePrefs = () => localStorage.setItem('quaderno-prefs', JSON.stringify(prefs));
 
 const PEN_COLORS = ['#2b2620', '#1f5eff', '#d9342b', '#1a9b4b', '#8e44ad'];
 const HL_COLORS = ['#ffe14d', '#8be28d', '#ff9ecb', '#86d3ff'];
+const STICKY_COLORS = ['#ffe873', '#ffb3c7', '#a8dcff', '#b5eba0', '#ffc98a', '#d6c1ff'];
 const EV_COLORS = ['#c2643a', '#1f5eff', '#1a9b4b', '#8e44ad', '#d9a400'];
 
 const state = {
@@ -97,7 +98,7 @@ function renderNoteList() {
   $('#noteList').innerHTML = list.map(n => `
     <li data-id="${n.id}" class="${state.current && state.current.id === n.id ? 'active' : ''}">
       <div class="t">${esc(noteTitle(n))}</div>
-      <div class="m"><span>${fmtStamp(n.updated)}</span>${n.strokes.length ? ic('pen') : ''}${n.date ? ic('calendar') + '<span>' + esc(parseDay(n.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })) + '</span>' : ''}</div>
+      <div class="m"><span>${fmtStamp(n.updated)}</span>${n.strokes.length ? ic('pen') : ''}${n.stickies && n.stickies.length ? ic('sticky') : ''}${n.date ? ic('calendar') + '<span>' + esc(parseDay(n.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })) + '</span>' : ''}</div>
       ${n.text.trim() ? `<div class="p">${esc(n.text.trim().slice(0, 90))}</div>` : ''}
     </li>`).join('') || `<li class="none">${q ? 'Nessun risultato' : 'Nessuna nota'}</li>`;
 }
@@ -112,7 +113,7 @@ async function newNote(date = null) {
   await flushSave();
   const n = {
     id: uid(), title: date ? 'Note del ' + parseDay(date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : '',
-    text: '', strokes: [], paper: 'lines', date, created: Date.now(), updated: Date.now()
+    text: '', strokes: [], stickies: [], paper: 'lines', date, created: Date.now(), updated: Date.now()
   };
   state.notes.push(n);
   await DB.put('notes', serialize(n));
@@ -144,6 +145,7 @@ let undoStack = [], redoStack = [];
 function showEmpty() {
   $('#empty').hidden = false;
   titleIn.value = ''; ta.value = ''; $('#noteDate').innerHTML = '';
+  $('#stickies').innerHTML = '';
   redraw();
 }
 
@@ -162,6 +164,7 @@ function openNote(n) {
   autoGrow();
   scroller.scrollTop = 0;
   resizeCanvas();
+  renderStickies();
   layoutPaper();
   renderNoteList();
 }
@@ -179,6 +182,7 @@ function layoutPaper(extraY = 0) {
   const n = state.current; if (!n) return;
   let maxY = extraY;
   for (const s of n.strokes) maxY = Math.max(maxY, bbox(s).maxY);
+  for (const p of n.stickies || []) maxY = Math.max(maxY, p.y + p.h);
   const vh = scroller.clientHeight;
   const h = Math.max(vh * 1.3, maxY + vh * 0.8, ta.offsetTop + ta.offsetHeight + vh * 0.5);
   paper.style.height = Math.ceil(h) + 'px';
@@ -186,9 +190,11 @@ function layoutPaper(extraY = 0) {
 
 /* ---------- Strumenti ---------- */
 function setTool(t) {
+  if (t === 'sticky' && prefs.tool !== 'sticky') state.prevTool = prefs.tool;
   prefs.tool = t; savePrefs();
   document.querySelectorAll('#toolSeg button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   document.body.classList.toggle('tool-text', t === 'text');
+  document.body.classList.toggle('tool-sticky', t === 'sticky');
   if (t !== 'text') ta.blur();
   renderColors();
 }
@@ -199,15 +205,19 @@ function renderColors() {
   $('#palette').classList.toggle('compact', bare);
   if (bare) { box.innerHTML = ''; $('#sizeSeg').style.display = 'none'; return; }
   $('#sizeSeg').style.display = '';
-  const list = t === 'highlighter' ? HL_COLORS : PEN_COLORS;
-  const cur = t === 'highlighter' ? prefs.hlColor : prefs.penColor;
+  const list = t === 'highlighter' ? HL_COLORS : t === 'sticky' ? STICKY_COLORS : PEN_COLORS;
+  const cur = t === 'highlighter' ? prefs.hlColor : t === 'sticky' ? prefs.stickyColor : prefs.penColor;
+  $('#sizeSeg').style.display = t === 'sticky' ? 'none' : '';
+  $('#sep2').style.display = t === 'sticky' ? 'none' : '';
   box.innerHTML = list.map(c => `<button class="swatch ${c === cur ? 'on' : ''}" style="--c:${c}" data-c="${c}" aria-label="colore"></button>`).join('');
   document.querySelectorAll('#sizeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.size === prefs.size));
 }
 $('#toolSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTool(b.dataset.tool); });
 $('#colors').addEventListener('click', e => {
   const b = e.target.closest('.swatch'); if (!b) return;
-  if (prefs.tool === 'highlighter') prefs.hlColor = b.dataset.c; else prefs.penColor = b.dataset.c;
+  if (prefs.tool === 'highlighter') prefs.hlColor = b.dataset.c;
+  else if (prefs.tool === 'sticky') prefs.stickyColor = b.dataset.c;
+  else prefs.penColor = b.dataset.c;
   savePrefs(); renderColors();
 });
 $('#sizeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.size = +b.dataset.size; savePrefs(); renderColors(); });
@@ -308,7 +318,7 @@ function pt(e) {
   const pr = e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5;
   return [Math.round((e.clientX - r.left) * 10) / 10, Math.round((e.clientY - r.top + scroller.scrollTop) * 10) / 10, Math.round(pr * 100) / 100];
 }
-const canDraw = e => state.current && $('#empty').hidden && prefs.tool !== 'text' && (e.pointerType !== 'touch' || prefs.finger);
+const canDraw = e => state.current && $('#empty').hidden && prefs.tool !== 'text' && prefs.tool !== 'sticky' && (e.pointerType !== 'touch' || prefs.finger);
 
 // Impedisce che la penna faccia scorrere la pagina (il dito invece scorre).
 const blockStylusScroll = e => {
@@ -411,6 +421,104 @@ function eraseAt(a, b) {
     state.current.strokes = keep; erasing.changed = true; redraw();
   }
 }
+
+/* ---------- Post-it ---------- */
+// Ogni post-it: { id, x, y, w, h, color, text, rot } in coordinate del foglio.
+const layer = $('#stickies');
+let drag = null, zTop = 1;
+
+function stickyHTML(p) {
+  return `<div class="sticky" data-id="${p.id}" style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;--c:${p.color};--r:${p.rot || 0}deg">
+    <div class="sticky-bar">
+      <div class="sticky-colors">${STICKY_COLORS.map(c => `<button class="sdot ${c === p.color ? 'on' : ''}" style="--c:${c}" data-c="${c}" aria-label="colore"></button>`).join('')}</div>
+      <button class="sticky-x" title="Elimina post-it">${ic('x')}</button>
+    </div>
+    <textarea placeholder="Scrivi…">${esc(p.text)}</textarea>
+    <div class="sticky-resize" title="Ridimensiona"></div>
+  </div>`;
+}
+function renderStickies() {
+  const n = state.current;
+  layer.innerHTML = n ? (n.stickies || []).map(stickyHTML).join('') : '';
+}
+const stickyData = el => state.current.stickies.find(p => p.id === el.dataset.id);
+function selectSticky(el) {
+  layer.querySelectorAll('.sticky.sel').forEach(s => { if (s !== el) s.classList.remove('sel'); });
+  if (el) { el.classList.add('sel'); el.style.zIndex = ++zTop; }
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.sticky')) selectSticky(null); }, true);
+
+// Tocca il foglio per attaccare un post-it
+paper.addEventListener('click', e => {
+  if (prefs.tool !== 'sticky' || !state.current || e.target.closest('.sticky')) return;
+  const r = paper.getBoundingClientRect();
+  const w = 210, h = 190;
+  const x = Math.max(8, Math.min(r.width - w - 8, e.clientX - r.left - w / 2));
+  const y = Math.max(8, e.clientY - r.top - 24);
+  const p = { id: uid(), x: Math.round(x), y: Math.round(y), w, h, color: prefs.stickyColor, text: '', rot: +(Math.random() * 3 - 1.5).toFixed(1) };
+  state.current.stickies = [...(state.current.stickies || []), p];
+  markDirty(); renderStickies(); layoutPaper();
+  setTool(state.prevTool && state.prevTool !== 'sticky' ? state.prevTool : 'pen');
+  const el = layer.querySelector(`[data-id="${p.id}"]`);
+  selectSticky(el);
+  el.querySelector('textarea').focus();
+});
+
+layer.addEventListener('input', e => {
+  const el = e.target.closest('.sticky'); if (!el || e.target.tagName !== 'TEXTAREA') return;
+  stickyData(el).text = e.target.value; markDirty();
+});
+layer.addEventListener('click', e => {
+  const el = e.target.closest('.sticky'); if (!el) return;
+  const dot = e.target.closest('.sdot');
+  if (dot) {
+    const p = stickyData(el); p.color = dot.dataset.c;
+    el.style.setProperty('--c', p.color);
+    el.querySelectorAll('.sdot').forEach(d => d.classList.toggle('on', d === dot));
+    markDirty(); return;
+  }
+  if (e.target.closest('.sticky-x')) {
+    const p = stickyData(el);
+    if (p.text.trim() && !confirm('Eliminare questo post-it?')) return;
+    state.current.stickies = state.current.stickies.filter(x => x !== p);
+    el.remove(); markDirty(); layoutPaper();
+  }
+});
+
+// Trascina dalla barra in alto, ridimensiona dall'angolo
+layer.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.sticky'); if (!el) return;
+  selectSticky(el);
+  const resize = e.target.closest('.sticky-resize');
+  if (!resize && (!e.target.closest('.sticky-bar') || e.target.closest('button'))) return;
+  e.preventDefault();
+  try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  const p = stickyData(el);
+  drag = { el, p, id: e.pointerId, mode: resize ? 'resize' : 'move', sx: e.clientX, sy: e.clientY, x: p.x, y: p.y, w: p.w, h: p.h };
+  el.classList.add('dragging');
+});
+layer.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  e.preventDefault();
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, p = drag.p, W = paper.clientWidth;
+  if (drag.mode === 'move') {
+    p.x = Math.round(Math.max(0, Math.min(W - p.w, drag.x + dx)));
+    p.y = Math.round(Math.max(0, drag.y + dy));
+    drag.el.style.left = p.x + 'px'; drag.el.style.top = p.y + 'px';
+    if (p.y + p.h > paper.offsetHeight - 120) paper.style.height = Math.ceil(p.y + p.h + scroller.clientHeight * 0.5) + 'px';
+  } else {
+    p.w = Math.round(Math.max(140, Math.min(W - p.x, drag.w + dx)));
+    p.h = Math.round(Math.max(110, drag.h + dy));
+    drag.el.style.width = p.w + 'px'; drag.el.style.height = p.h + 'px';
+  }
+});
+const endDrag = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.el.classList.remove('dragging');
+  drag = null; markDirty(); layoutPaper();
+};
+layer.addEventListener('pointerup', endDrag);
+layer.addEventListener('pointercancel', endDrag);
 
 /* ---------- Annulla / Ripeti ---------- */
 function updateUndoBtns() { $('#undoBtn').disabled = !undoStack.length; $('#redoBtn').disabled = !redoStack.length; }
@@ -606,7 +714,7 @@ $('#restoreFile').addEventListener('change', async e => {
 
 /* ================= Avvio ================= */
 async function loadAll() {
-  state.notes = (await DB.all('notes')).map(n => ({ strokes: [], text: '', title: '', paper: 'lines', ...n }));
+  state.notes = (await DB.all('notes')).map(n => ({ strokes: [], stickies: [], text: '', title: '', paper: 'lines', ...n }));
   state.events = await DB.all('events');
   const last = state.notes.find(n => n.id === prefs.lastNote) || [...state.notes].sort((a, b) => b.updated - a.updated)[0];
   state.current = null;
@@ -617,7 +725,7 @@ async function loadAll() {
 
 (async function start() {
   if (isNarrow()) document.body.classList.add('side-hidden');
-  setTool(prefs.tool);
+  setTool(prefs.tool === 'sticky' ? 'pen' : prefs.tool);
   setFinger(prefs.finger);
   renderEvColors();
   showView(prefs.view);

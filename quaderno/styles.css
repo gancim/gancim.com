@@ -228,3 +228,52 @@ body:not(.tool-text) #scroller { -webkit-user-select: none; user-select: none; }
   .cal-main { flex: none; height: 58vh; }
   .day-panel { width: auto; overflow: visible; }
 }
+
+/* ---------- Post-it ---------- */
+body.tool-sticky #ink, body.tool-sticky #noteText { pointer-events: none; }
+body.tool-sticky #paper { cursor: copy; }
+#stickies { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.sticky {
+  position: absolute; pointer-events: auto; display: flex; flex-direction: column;
+  background: var(--c); border-radius: 3px 3px 14px 3px;
+  transform: rotate(var(--r)); transform-origin: 50% 0;
+  box-shadow: 0 1px 1px rgba(0,0,0,.06), 0 8px 18px -6px rgba(0,0,0,.22);
+  transition: box-shadow .2s, transform .2s;
+}
+.sticky::before { /* ombra più scura in alto, come la colla del post-it */
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 26px; border-radius: 3px 3px 0 0;
+  background: linear-gradient(rgba(0,0,0,.06), transparent); pointer-events: none;
+}
+.sticky.sel { box-shadow: 0 1px 1px rgba(0,0,0,.06), 0 14px 28px -8px rgba(0,0,0,.3); }
+.sticky.dragging { transform: rotate(0deg) scale(1.02); box-shadow: 0 20px 40px -10px rgba(0,0,0,.35); }
+.sticky-bar {
+  height: 30px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 8px;
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; position: relative;
+}
+.sticky-colors { display: flex; gap: 3px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.sticky.sel .sticky-colors { opacity: 1; pointer-events: auto; }
+.sdot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.sdot::before { content: ""; width: 13px; height: 13px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(0,0,0,.18); }
+.sdot.on::before { box-shadow: 0 0 0 2px rgba(0,0,0,.55); }
+.sticky-x { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: rgba(0,0,0,.45); opacity: 0; transition: opacity .15s; }
+.sticky.sel .sticky-x { opacity: 1; }
+.sticky-x .i { width: 15px; height: 15px; stroke-width: 2; }
+.sticky textarea {
+  flex: 1; width: 100%; resize: none; background: transparent; border: none; border-radius: 0; box-shadow: none; min-height: 0;
+  padding: 0 14px 14px; font-family: "Noteworthy", "Marker Felt", "Bradley Hand", cursive; font-size: 18px; line-height: 1.4; color: #2b2620;
+}
+.sticky textarea:focus { background: transparent; box-shadow: none; }
+.sticky textarea::placeholder { color: rgba(0,0,0,.3); }
+.sticky-resize {
+  position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 55%, rgba(0,0,0,.12) 56%, rgba(0,0,0,.12) 62%, transparent 63%, transparent 72%, rgba(0,0,0,.12) 73%, rgba(0,0,0,.12) 79%, transparent 80%);
+  border-radius: 0 0 14px 0; opacity: 0; transition: opacity .15s;
+}
+.sticky.sel .sticky-resize { opacity: 1; }
+.hint {
+  position: absolute; z-index: 10; left: 50%; transform: translateX(-50%) translateY(6px);
+  bottom: calc(86px + env(safe-area-inset-bottom)); padding: 8px 14px; border-radius: 999px;
+  background: var(--ink); color: #fff; font-size: 13.5px; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity .2s, transform .2s;
+}
+body.tool-sticky .hint { opacity: 1; transform: translateX(-50%); }

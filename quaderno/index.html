@@ -39,6 +39,7 @@
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></symbol>
     <symbol id="i-lines" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h8"/></symbol>
+    <symbol id="i-sticky" viewBox="0 0 24 24"><path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
   </defs>
 </svg>
@@ -102,9 +103,11 @@
         <canvas id="ink"></canvas>
         <div id="paper" class="lines">
           <textarea id="noteText" rows="1" placeholder="Inizia a scrivere…"></textarea>
+          <div id="stickies"></div>
         </div>
       </div>
 
+      <div class="hint" id="hint">Tocca il foglio dove vuoi attaccare il post-it</div>
       <!-- Strumenti flottanti -->
       <div class="palette" id="palette">
         <div class="tools" id="toolSeg">
@@ -112,6 +115,7 @@
           <button data-tool="pen" title="Penna"><svg class="i"><use href="#i-pen"/></svg></button>
           <button data-tool="highlighter" title="Evidenziatore"><svg class="i"><use href="#i-marker"/></svg></button>
           <button data-tool="eraser" title="Gomma"><svg class="i"><use href="#i-eraser"/></svg></button>
+          <button data-tool="sticky" title="Post-it"><svg class="i"><use href="#i-sticky"/></svg></button>
         </div>
         <span class="sep" id="sep1"></span>
         <div class="colors" id="colors"></div>
