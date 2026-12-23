@@ -174,3 +174,20 @@ details.adv .controls { margin-top: 4px; }
 .stage.cut { background: repeating-conic-gradient(var(--line, #ddd) 0 25%, transparent 0 50%) 0 0 / 18px 18px; padding: 12px; display: flex; justify-content: center; }
 .stage.cut canvas { cursor: default; max-height: 460px; }
 .check input[type="color"] { width: 44px; height: 44px; padding: 2px; border-radius: 10px; }
+
+/* label round the design */
+.label-box { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.label-box h3 { font: 600 1rem/1.2 Fredoka, system-ui, sans-serif; margin: 0 0 10px; }
+.label-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.label-styles button { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; min-width: 0; font-size: .8rem; color: var(--soft); }
+.label-styles button span { max-width: 100%; text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
+#label-fill-row { align-items: center; }
+#label-fill-row .check { margin: 0; }
+.label-styles svg { width: 40px; height: 40px; fill: currentColor; stroke: none; }
+.label-styles svg rect { fill: #e3d6c6; }
+.label-styles svg .txt { fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 3 3.2; }
+.label-styles svg .ln { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.label-styles svg rect.ln2 { fill: none; stroke: currentColor; stroke-width: 3.2; }
+.label-styles svg .cut { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 3 3; }
+.label-styles button[data-style="ribbon"] svg rect:last-of-type { fill: currentColor; }
+.label-styles button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
