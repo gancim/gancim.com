@@ -3,6 +3,7 @@ import { traceLayers, traceMask, layerPath, buildSvg, setCornerLimit, clipLoops 
 import { digitize, assignThreads } from './stitch.js';
 import { writePES, writeDST, STITCH, THREADS, nearestThread } from './formats.js';
 import { t, initLang, onLangChange } from './i18n.js';
+import { addLabels, fontReady } from './labels.js';
 
 const $ = (s) => document.querySelector(s);
 const WORK = 800;   // longest side, in pixels, of the picture everything is worked out from
@@ -17,7 +18,8 @@ const state = {
   order: [],        // stitching order, as palette indices
   picks: [],        // hand-picked Brother thread per palette index
   sig: '',          // the palette these choices belong to
-  clean: null,      // src after background removal and erasing
+  clean: null,      // src after background removal and erasing, with the label drawn round it
+  offset: { ox: 0, oy: 0, s: 1 },   // where src sits inside clean: src (x, y) is at (ox + x*s, oy + y*s)
   design: null,     // { labels, w, h, palette, x0, y0 }
   layers: null,     // traced loops per colour
   enabled: [],      // which colours get stitched
@@ -147,18 +149,22 @@ function nearestColor(palette, live, rgb) {
 }
 
 function process() {
-  const { width: w, height: h } = state.src;
+  const { width: sw, height: sh } = state.src;
   const data = new Uint8ClampedArray(state.src.data);
   const bg = $('#bg').value;
-  if (bg !== 'off' && !hasTransparency(data)) removeBackground(data, w, h, bg === 'strong' ? 85 : 40);
+  if (bg !== 'off' && !hasTransparency(data)) removeBackground(data, sw, sh, bg === 'strong' ? 85 : 40);
   for (let p = 0; p < state.erased.length; p++) if (state.erased[p]) data[p * 4 + 3] = 0;
-  state.clean = { data, w, h };
+  state.before = data;   // the picture before its label, to tell the design's own pixels from the label's
+  const lab = addLabels({ data, w: sw, h: sh }, labelOptions());
+  state.offset = { ox: lab.ox, oy: lab.oy, s: lab.s };
+  const w = lab.w, h = lab.h;
+  state.clean = { data: lab.data, w, h };
 
   const speck = SPECK[$('#detail').value];
   const [eps, corner] = SMOOTH[$('#smooth').value];
   state.eps = eps; state.minArea = 8 * speck;
   setCornerLimit(corner);
-  const q = quantize(data, w, h, +$('#k').value);
+  const q = quantize(state.clean.data, w, h, +$('#k').value);
   if (state.merges.length) {
     // merges are remembered by colour, so they survive erasing and other re-runs
     const live = q.palette.map(() => false);
@@ -287,7 +293,22 @@ $('#preview').addEventListener('click', (e) => {
   const x = Math.floor((e.clientX - r.left) / r.width * d.w), y = Math.floor((e.clientY - r.top) / r.height * d.h);
   if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
   const before = snapshot();
-  if (!floodMark(d.labels, d.w, d.h, x, y, state.erased, state.src.width, d.x0, d.y0)) return;
+  // mark the blob on the full picture, then carry it over to the original; label pixels have nothing to erase
+  const { w: cw, h: ch } = state.clean, { ox, oy, s } = state.offset, sw = state.src.width, sh = state.src.height;
+  const hit = new Uint8Array(cw * ch);
+  if (!floodMark(d.labels, d.w, d.h, x, y, hit, cw, d.x0, d.y0)) return;
+  const own = [];
+  let total = 0;
+  for (let p = 0; p < hit.length; p++) {
+    if (!hit[p]) continue;
+    total++;
+    const X = Math.floor(((p % cw) - ox) / s), Y = Math.floor((Math.floor(p / cw) - oy) / s);
+    if (X >= 0 && Y >= 0 && X < sw && Y < sh && state.before[(Y * sw + X) * 4 + 3] > 40) own.push(Y * sw + X);
+  }
+  // mostly label (its words, frame or fill, which may brush the design's soft edge): leave it alone
+  if (own.length < total / 2) { $('#hint').textContent = t('lb.noErase'); return; }
+  for (const q of own) state.erased[q] = 1;
+  $('#hint').textContent = t('s2.tap');
   state.undo.push(before);
   if (state.undo.length > 20) state.undo.shift();
   process();
@@ -323,12 +344,17 @@ preview.addEventListener('pointerup', (e) => {
   setTimeout(() => { suppressTap = false; }, 300);
   const r = preview.getBoundingClientRect(), d = state.design;
   const sx = d.w / r.width, sy = d.h / r.height;
-  const x0 = Math.floor(Math.min(a[0], b[0]) * sx), y0 = Math.floor(Math.min(a[1], b[1]) * sy);
-  const cw = Math.min(d.w - x0, Math.ceil(Math.abs(a[0] - b[0]) * sx)), ch = Math.min(d.h - y0, Math.ceil(Math.abs(a[1] - b[1]) * sy));
+  // the box, moved from the preview onto the original picture (the label is drawn again round whatever is kept)
+  const { ox, oy, s } = state.offset, SW = state.src.width, SH = state.src.height;
+  const toSrc = (v, o) => (v - o) / s;
+  const bx0 = Math.floor(toSrc(Math.min(a[0], b[0]) * sx + d.x0, ox)), by0 = Math.floor(toSrc(Math.min(a[1], b[1]) * sy + d.y0, oy));
+  const bx1 = Math.ceil(toSrc(Math.max(a[0], b[0]) * sx + d.x0, ox)), by1 = Math.ceil(toSrc(Math.max(a[1], b[1]) * sy + d.y0, oy));
+  const x0 = Math.max(0, bx0), y0 = Math.max(0, by0);
+  const cw = Math.min(SW, bx1) - x0, ch = Math.min(SH, by1) - y0;
   setMode(null);
   if (cw < 12 || ch < 12) return;       // a tap or a sliver: not a crop
   pushUndo();
-  const cut = cropImage(state.src.data, state.src.width, state.src.height, state.erased, x0 + d.x0, y0 + d.y0, cw, ch);
+  const cut = cropImage(state.src.data, SW, SH, state.erased, x0, y0, cw, ch);
   // bring the cut-out back up to working size so it traces as cleanly as a fresh picture
   const scale = Math.min(WORK / Math.max(cw, ch), 3);
   const small = document.createElement('canvas');
@@ -357,6 +383,47 @@ $('#detail').addEventListener('change', process);
 $('#smooth').addEventListener('input', (e) => { $('#smooth-out').textContent = t('smooth.' + e.target.value); });
 $('#smooth').addEventListener('change', process);
 $('#bg').addEventListener('change', process);
+
+// ---------- label round the design ----------
+
+const labelOptions = () => ({
+  style: $('#label-style [aria-pressed="true"]')?.dataset.style || 'none',
+  top: $('#label-top').value, bottom: $('#label-bottom').value,
+  font: $('#label-font').value, color: $('#label-color').value, size: +$('#label-size').value,
+  fill: $('#label-fill').checked, fillColor: $('#label-fill-color').value,
+});
+const isPatch = (style) => style === 'patch' || style === 'patch-round';
+let labelTimer = 0;
+function labelChanged(wait = 0) {
+  const o = labelOptions();
+  $('#label-opts').hidden = o.style === 'none';
+  $('#label-fill-row').hidden = !isPatch(o.style);
+  clearTimeout(labelTimer);
+  labelTimer = setTimeout(async () => {
+    if (o.style !== 'none') await fontReady(o.font, o.top + o.bottom);
+    if (state.src) process();
+  }, wait);
+}
+document.querySelectorAll('#label-style button').forEach((b) => b.addEventListener('click', () => {
+  const was = labelOptions().style;
+  document.querySelectorAll('#label-style button').forEach((o) => o.setAttribute('aria-pressed', o === b));
+  // the label usually brings a colour of its own: make room for it in the palette
+  if (was === 'none' && b.dataset.style !== 'none' && +$('#k').value < 8) {
+    $('#k').value = +$('#k').value + 1; $('#k-out').textContent = $('#k').value;
+  }
+  labelChanged();
+}));
+$('#label-top').addEventListener('input', () => labelChanged(350));
+$('#label-bottom').addEventListener('input', () => labelChanged(350));
+$('#label-font').addEventListener('change', () => labelChanged());
+$('#label-color').addEventListener('change', () => labelChanged());
+$('#label-size').addEventListener('change', () => labelChanged());
+$('#label-fill').addEventListener('change', () => {
+  // a filled patch brings one more colour
+  if ($('#label-fill').checked && +$('#k').value < 8) { $('#k').value = +$('#k').value + 1; $('#k-out').textContent = $('#k').value; }
+  labelChanged();
+});
+$('#label-fill-color').addEventListener('change', () => labelChanged());
 
 // ---------- downloads ----------
 
